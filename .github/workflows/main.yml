@@ -5,6 +5,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -59,8 +62,8 @@ jobs:
                   applicationId "com.bot.orbquest"
                   minSdk 24
                   targetSdk 34
-                  versionCode 4
-                  versionName "4.0"
+                  versionCode 5
+                  versionName "5.0"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -83,7 +86,7 @@ jobs:
                       android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
                   <service
@@ -211,7 +214,6 @@ jobs:
           public class BotService extends AccessibilityService {
               private boolean isRunning = false;
               private Handler handler = new Handler(Looper.getMainLooper());
-              // false = mode aktif di game (klik grid & claim terus), true = mode iklan (tunggu selesai & auto-close)
               private boolean inAdMode = false;
               private int orbIdx = 0, adWaitSec = 0, closeSweepIdx = 0, width, height;
               private WindowManager wm;
@@ -302,7 +304,6 @@ jobs:
                       String pkg = (root != null && root.getPackageName() != null)
                               ? root.getPackageName().toString().toLowerCase() : "";
 
-                      // 1. Jika terlempar ke Play Store / browser saat iklan, kembali ke game
                       if (pkg.contains("vending") || pkg.contains("chrome") || pkg.contains("browser")) {
                           inAdMode = true;
                           performGlobalAction(GLOBAL_ACTION_BACK);
@@ -310,7 +311,6 @@ jobs:
                           return;
                       }
 
-                      // 2. Cek apakah layar iklan sungguhan sedang terbuka
                       boolean adScreenNow = isAdScreen(root, pkg);
                       if (!inAdMode && adScreenNow) {
                           inAdMode = true;
@@ -321,7 +321,6 @@ jobs:
                       }
 
                       if (!inAdMode) {
-                          // MODE GAME AKTIF: tetap nyala terus walau ada claim atau penghalang di game
                           if (tryClickClaimButton(root)) {
                               handler.postDelayed(this, 450);
                               return;
@@ -331,7 +330,6 @@ jobs:
                           tap(width * pt[0], height * pt[1]);
                           orbIdx++;
 
-                          // Setiap selesai 1 putaran grid, coba tap area tombol Klaim di popup game (0.50, 0.73)
                           if (orbIdx % orbGrid.length == 0) {
                               tap(width * 0.50f, height * 0.73f);
                               handler.postDelayed(this, 500);
@@ -339,7 +337,6 @@ jobs:
                               handler.postDelayed(this, 300);
                           }
                       } else {
-                          // MODE IKLAN: tunggu iklan selesai lalu otomatis klik close agar reward masuk
                           adWaitSec += 2;
 
                           if (adWaitSec >= 5 && tryClickAdClose(root)) {
@@ -430,4 +427,17 @@ jobs:
                   for (int i = 0; i < node.getChildCount(); i++) {
                       if (tryClickAdClose(node.getChild(i))) return true;
                   }
-          
+                  return false;
+              }
+
+              private void tap(float x, float y) {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                      Path path = new Path();
+                      path.moveTo(x, y);
+                      GestureDescription.Builder builder = new GestureDescription.Builder();
+                      builder.addStroke(new GestureDescription.StrokeDescription(path, 0, 80));
+                      dispatchGesture(builder.build(), null, null);
+                  }
+              }
+
+              @Overri
